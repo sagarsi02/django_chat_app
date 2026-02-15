@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    {% load static %}
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vertex AI Chat</title>
+    <link rel="stylesheet" href="{% static 'css/home.css' %}">
+    <link rel="stylesheet" href="{% static 'css/chat.css' %}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="chat-loading">
+    <div id="chatLoader" class="chat-loader-wrap" aria-live="polite">
+        <div class="chat-loader-spinner"></div>
+        <p>Loading chat...</p>
+    </div>
+
+    {% include 'partials/navbar.html' %}
+
+    <main class="chat-main" id="chatApp">
+        <div class="container chat-container">
+            <div class="chat-shell">
+                <div class="chat-header">
+                    <div class="chat-header-top">
+                        <h1>Vertex AI : Chat App</h1>
+                        <div class="chat-identity">
+                            <span class="identity-dot"></span>
+                            <span id="chatUsername">User</span>
+                        </div>
+                    </div>
+                    <p>How can I assist you today?</p>
+                    {% if uploaded_pdf_name %}
+                        <p class="mb-0 mt-2"><span class="badge text-bg-success">PDF loaded: {{ uploaded_pdf_name }}</span></p>
+                    {% endif %}
+                </div>
+
+                <div class="chat-messages" id="chatMessages">
+                    {% for msg in messages %}
+                        <div class="chat-row {% if msg.role == 'user' %}user-row{% else %}ai-row{% endif %}">
+                            <div class="chat-bubble {% if msg.role == 'user' %}user-bubble{% else %}ai-bubble{% endif %}">
+                                <div class="chat-label">{% if msg.role == 'user' %}You:{% else %}Vertex-AI:{% endif %}</div>
+                                <div
+                                    {% if msg.role == 'ai' %}
+                                        data-role="ai-answer"
+                                        {% if msg.question_id %}data-question-id="{{ msg.question_id }}"{% endif %}
+                                        {% if msg.is_processing %}class="processing-answer"{% endif %}
+                                    {% endif %}
+                                >{{ msg.text }}</div>
+                            </div>
+                        </div>
+                    {% empty %}
+                        <p id="chatEmptyState" class="text-muted mb-0">No messages yet.</p>
+                    {% endfor %}
+                </div>
+
+                <form id="chatForm" class="chat-input-area" action="#" method="post">
+                    {% csrf_token %}
+                    <input id="chatInput" type="text" class="form-control" placeholder="Type your concern..." aria-label="User message">
+                    <button id="chatSendBtn" class="btn btn-dark" type="submit">Send</button>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    {% include 'partials/footer.html' %}
+
+    <script>
+        (function () {
+            const username = localStorage.getItem('chat_username') || 'User';
+            const usernameNode = document.getElementById('chatUsername');
+            if (usernameNode) {
+                usernameNode.textContent = username;
+            }
+
+            const first = (username[0] || 'U').toUpperCase();
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                ctx.fillStyle = '#111827';
+                ctx.fillRect(0, 0, 64, 64);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 36px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(first, 32, 34);
+                const favicon = document.querySelector("link[rel='icon']") || document.createElement('link');
+                favicon.rel = 'icon';
+                favicon.href = canvas.toDataURL('image/png');
+                document.head.appendChild(favicon);
+            }
+
+            window.addEventListener('load', function () {
+                document.body.classList.remove('chat-loading');
+                const loader = document.getElementById('chatLoader');
+                if (loader) {
+                    loader.classList.add('hide');
+                }
+            });
+
+            const chatMessages = document.getElementById('chatMessages');
+            const chatForm = document.getElementById('chatForm');
+            const chatInput = document.getElementById('chatInput');
+            const chatSendBtn = document.getElementById('chatSendBtn');
+            const pollTimers = new Map();
+            const POLL_INTERVAL_MS = Number('{{ chat_poll_interval_ms|default:2000 }}');
+            const POLL_TIMEOUT_MS = Number('{{ chat_poll_timeout_ms|default:60000 }}');
+            const NETWORK_TIMEOUT_MESSAGE = '{{ chat_network_timeout_message|default:"Network issue. Please retry."|escapejs }}';
+
+            function getCookie(name) {
+                const cookieValue = document.cookie
+                    .split('; ')
+                    .find(function (row) { return row.startsWith(name + '='); });
+                return cookieValue ? decodeURIComponent(cookieValue.split('=')[1]) : '';
+            }
+
+            function createMessageRow(role, text, options) {
+                const opts = options || {};
+                const row = document.createElement('div');
+                row.className = role === 'user' ? 'chat-row user-row' : 'chat-row ai-row';
+
+                const bubble = document.createElement('div');
+                bubble.className = role === 'user' ? 'chat-bubble user-bubble' : 'chat-bubble ai-bubble';
+
+                const label = document.createElement('div');
+                label.className = 'chat-label';
+                label.textContent = role === 'user' ? 'You:' : 'Vertex-AI:';
+
+                const body = document.createElement('div');
+                body.textContent = text;
+
+                if (role === 'ai') {
+                    body.setAttribute('data-role', 'ai-answer');
+                    if (opts.questionId) {
+                        body.dataset.questionId = opts.questionId;
+                    }
+                    if (opts.isProcessing) {
+                        body.classList.add('processing-answer');
+                    }
+                }
+
+                bubble.appendChild(label);
+                bubble.appendChild(body);
+                row.appendChild(bubble);
+                return { row: row, body: body };
+            }
+
+            function hasPendingProcessing() {
+                return document.querySelector('[data-role="ai-answer"].processing-answer') !== null;
+            }
+
+            function updateSendButtonState() {
+                if (!chatSendBtn) {
+                    return;
+                }
+                chatSendBtn.disabled = hasPendingProcessing();
+            }
+
+            function removeEmptyState() {
+                const emptyState = document.getElementById('chatEmptyState');
+                if (emptyState) {
+                    emptyState.remove();
+                }
+            }
+
+            function applyNetworkIssueState(answerNode) {
+                if (!answerNode) {
+                    return;
+                }
+                answerNode.classList.remove('processing-answer');
+                answerNode.classList.add('network-issue-answer');
+                answerNode.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> ' + NETWORK_TIMEOUT_MESSAGE;
+            }
+
+            async function persistTimeoutMessage(questionId) {
+                const csrfToken = getCookie('csrftoken');
+                if (!questionId || !csrfToken) {
+                    return;
+                }
+                try {
+                    await fetch('/chat-app/mark-timeout/', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                            'X-CSRFToken': csrfToken,
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        body: new URLSearchParams({
+                            question_id: questionId,
+                            csrfmiddlewaretoken: csrfToken,
+                        }).toString(),
+                    });
+                } catch (err) {
+                    // Best-effort persistence only.
+                }
+            }
+
+            function startAnswerPolling(questionId, answerNode) {
+                if (!questionId || !answerNode || pollTimers.has(questionId)) {
+                    return;
+                }
+
+                const startedAt = Date.now();
+                const timerId = setInterval(async function () {
+                    try {
+                        const response = await fetch('/chat-app/poll-answer/?question_id=' + encodeURIComponent(questionId), {
+                            method: 'GET',
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        });
+                        if (!response.ok) {
+                            return;
+                        }
+                        const data = await response.json();
+                        if (data.found && data.is_processing === false) {
+                            if ((data.answer || '').trim() === NETWORK_TIMEOUT_MESSAGE) {
+                                applyNetworkIssueState(answerNode);
+                            } else {
+                                answerNode.textContent = data.answer;
+                                answerNode.classList.remove('processing-answer');
+                            }
+                            clearInterval(timerId);
+                            pollTimers.delete(questionId);
+                            updateSendButtonState();
+                        }
+                    } catch (err) {
+                        // Keep polling; transient network errors should not break UI state.
+                    }
+
+                    if (Date.now() - startedAt >= POLL_TIMEOUT_MS) {
+                        clearInterval(timerId);
+                        pollTimers.delete(questionId);
+                        applyNetworkIssueState(answerNode);
+                        updateSendButtonState();
+                        await persistTimeoutMessage(questionId);
+                    }
+                }, POLL_INTERVAL_MS);
+
+                pollTimers.set(questionId, timerId);
+            }
+
+            function bootstrapProcessingPollers() {
+                const pending = document.querySelectorAll('[data-role="ai-answer"].processing-answer[data-question-id]');
+                pending.forEach(function (node) {
+                    startAnswerPolling(node.dataset.questionId, node);
+                });
+            }
+
+            if (chatForm && chatInput && chatSendBtn && chatMessages) {
+                chatForm.addEventListener('submit', async function (event) {
+                    event.preventDefault();
+                    if (hasPendingProcessing()) {
+                        updateSendButtonState();
+                        return;
+                    }
+                    const question = (chatInput.value || '').trim();
+                    if (!question) {
+                        return;
+                    }
+
+                    const csrfToken = getCookie('csrftoken');
+                    chatSendBtn.disabled = true;
+
+                    try {
+                        const response = await fetch('/chat-app/send-message/', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                                'X-CSRFToken': csrfToken,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            body: new URLSearchParams({
+                                question: question,
+                                csrfmiddlewaretoken: csrfToken,
+                            }).toString(),
+                        });
+
+                        if (!response.ok) {
+                            if (response.status === 409) {
+                                updateSendButtonState();
+                            }
+                            return;
+                        }
+
+                        const data = await response.json();
+                        if (!data.ok || !data.message) {
+                            return;
+                        }
+
+                        removeEmptyState();
+
+                        const userNode = createMessageRow('user', data.message.question);
+                        chatMessages.appendChild(userNode.row);
+
+                        const aiNode = createMessageRow('ai', data.message.answer, {
+                            questionId: data.message.question_id,
+                            isProcessing: true,
+                        });
+                        chatMessages.appendChild(aiNode.row);
+                        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+                        startAnswerPolling(data.message.question_id, aiNode.body);
+                        updateSendButtonState();
+                        chatInput.value = '';
+                    } catch (err) {
+                        // No-op on UI; user can retry submit.
+                    } finally {
+                        updateSendButtonState();
+                    }
+                });
+            }
+
+            bootstrapProcessingPollers();
+            updateSendButtonState();
+        })();
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

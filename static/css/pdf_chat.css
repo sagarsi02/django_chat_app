@@ -1,0 +1,105 @@
+.pdf-main {
+    flex: 1;
+    min-height: 0;
+    background: linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%);
+    padding: 1rem 0;
+    overflow: hidden;
+}
+
+.pdf-container {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+}
+
+.pdf-shell {
+    max-width: 760px;
+    width: 100%;
+    margin: 0 auto;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 18px;
+    box-shadow: 0 14px 40px rgba(15, 23, 42, 0.1);
+    padding: 1.35rem;
+    max-height: 100%;
+    overflow: hidden;
+}
+
+.pdf-title {
+    margin: 0;
+    font-size: 1.9rem;
+    color: #111827;
+}
+
+.pdf-subtitle {
+    margin: 0.7rem 0 1.6rem;
+    color: #6b7280;
+    line-height: 1.6;
+}
+
+.pdf-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.drop-zone {
+    border: 2px dashed #94a3b8;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #f8fafc, #f1f5f9);
+    min-height: clamp(150px, 30vh, 240px);
+    display: grid;
+    place-items: center;
+    text-align: center;
+    padding: 1.4rem;
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+
+.drop-zone:hover,
+.drop-zone.drag-active {
+    border-color: #111827;
+    background: linear-gradient(135deg, #eff6ff, #eef2ff);
+    transform: translateY(-2px);
+}
+
+.drop-content i {
+    font-size: 2.4rem;
+    color: #dc2626;
+}
+
+.drop-content h2 {
+    margin: 0.75rem 0 0.35rem;
+    font-size: 1.4rem;
+    color: #111827;
+}
+
+.drop-content p {
+    margin: 0;
+    color: #64748b;
+}
+
+.file-meta {
+    font-size: 0.95rem;
+    color: #334155;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.7rem 0.85rem;
+}
+
+#uploadBtn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+    .pdf-shell {
+        padding: 1rem;
+    }
+
+    .drop-zone {
+        min-height: 150px;
+    }
+}

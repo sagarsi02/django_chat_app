@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    {% load static %}
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vertex AI PDF Chat</title>
+    <link rel="stylesheet" href="{% static 'css/home.css' %}">
+    <link rel="stylesheet" href="{% static 'css/pdf_chat.css' %}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    {% include 'partials/navbar.html' %}
+
+    <main class="pdf-main">
+        <div class="container pdf-container">
+            <div class="pdf-shell">
+                <h1 class="pdf-title">PDF Chat Upload</h1>
+                <p class="pdf-subtitle">Drag and drop your PDF here. After selecting a file, the button will be enabled and you will be redirected to Chat App after upload.</p>
+
+                <form id="pdfUploadForm" method="post" enctype="multipart/form-data" class="pdf-form">
+                    {% csrf_token %}
+
+                    <label for="pdfFile" class="drop-zone" id="dropZone">
+                        <input id="pdfFile" name="pdf_file" type="file" accept=".pdf,application/pdf" hidden>
+                        <div class="drop-content">
+                            <i class="fas fa-file-pdf"></i>
+                            <h2>Drop PDF here</h2>
+                            <p>or click to browse</p>
+                        </div>
+                    </label>
+
+                    <div class="file-meta" id="fileMeta">No file selected</div>
+
+                    <button type="submit" id="uploadBtn" class="btn btn-dark btn-lg" disabled>
+                        Upload and Start Chat
+                    </button>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    {% include 'partials/footer.html' %}
+
+    <script>
+        (function () {
+            const fileInput = document.getElementById('pdfFile');
+            const dropZone = document.getElementById('dropZone');
+            const fileMeta = document.getElementById('fileMeta');
+            const uploadBtn = document.getElementById('uploadBtn');
+
+            function setSelectedFile(file) {
+                if (!file) {
+                    fileMeta.textContent = 'No file selected';
+                    uploadBtn.disabled = true;
+                    return;
+                }
+
+                if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+                    fileMeta.textContent = 'Please select a valid PDF file.';
+                    uploadBtn.disabled = true;
+                    return;
+                }
+
+                fileMeta.textContent = `Selected: ${file.name}`;
+                uploadBtn.disabled = false;
+            }
+
+            fileInput.addEventListener('change', function () {
+                setSelectedFile(fileInput.files[0]);
+            });
+
+            ['dragenter', 'dragover'].forEach((eventName) => {
+                dropZone.addEventListener(eventName, function (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    dropZone.classList.add('drag-active');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach((eventName) => {
+                dropZone.addEventListener(eventName, function (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    dropZone.classList.remove('drag-active');
+                });
+            });
+
+            dropZone.addEventListener('drop', function (event) {
+                const files = event.dataTransfer.files;
+                if (!files || !files.length) {
+                    return;
+                }
+
+                fileInput.files = files;
+                setSelectedFile(files[0]);
+            });
+        })();
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

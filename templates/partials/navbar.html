@@ -1,0 +1,30 @@
+<nav class="navbar navbar-expand-lg navbar-dark navbar-custom sticky-top">
+    <div class="container">
+        <a class="navbar-brand" href="/">
+            <i class="fas fa-gem me-2"></i>Vertex AI
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav ms-auto align-items-center">
+                <li class="nav-item">
+                    <a class="nav-link {% if active_page == 'home' %}active{% endif %}" href="/">Home</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if active_page == 'chat' %}active{% endif %}" href="/chat-app/">Chat App</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if active_page == 'pdf_chat' %}active{% endif %}" href="/pdf-chat-app/">PDF Chat App</a>
+                </li>
+                <li class="nav-item ms-lg-3">
+                    {% if request.session.app_auth_username %}
+                        <a class="btn btn-gradient" href="/auth/logout/">Logout</a>
+                    {% else %}
+                        <a class="btn btn-gradient" href="/auth/login/">Login</a>
+                    {% endif %}
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    {% load static %}
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login</title>
+    <link rel="stylesheet" href="{% static 'css/auth.css' %}">
+</head>
+<body>
+    <main class="auth-main">
+        <section class="auth-card">
+            <h1>Login</h1>
+            <p>Sign in to access the app.</p>
+
+            {% if signup_success %}
+                <div class="auth-success">Signup successful. Please login to continue.</div>
+            {% endif %}
+
+            {% if error %}
+                <div class="auth-error">{{ error }}</div>
+            {% endif %}
+
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next }}">
+
+                <label for="username">Username</label>
+                <input id="username" name="username" type="text" required>
+
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" required>
+
+                <button type="submit">Login</button>
+            </form>
+
+            <a class="auth-link" href="/auth/signup/?next={{ next|urlencode }}">Create new account</a>
+        </section>
+    </main>
+</body>
+</html>
